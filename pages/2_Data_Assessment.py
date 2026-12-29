@@ -4,7 +4,8 @@ import streamlit as st
 from dotenv import load_dotenv
 
 from utils.profiler import profile_dataframe
-from utils.llm_ui import provider_status, run_batch
+from utils.llm_ui import new_run, provider_status, run_batch
+from utils.tracing import score_run
 from utils.output_classifier import classify_output
 from utils.prompt_builder import (
     ASSESSMENT_SYSTEM,
@@ -52,6 +53,7 @@ if st.session_state.get("_assess_pending"):
             fields = run_batch(
                 ASSESSMENT_SYSTEM, prompt, ASSESSMENT_TOOL,
                 ["_assess_pending", "_assess_idx", "_assess_results", "_assess_profiles"],
+                run=st.session_state["_assess_run"],
             )
             st.session_state["_assess_results"].extend(fields)
             st.session_state["_assess_idx"] += 1
@@ -69,6 +71,11 @@ if st.session_state.get("_assess_pending"):
             st.warning(f"The model returned field(s) not in the dataset: {', '.join(extra)}.")
 
         st.session_state["assessment_flags"] = classify_output(fields, profiles)
+        score_run(
+            st.session_state.pop("_assess_run"),
+            dropped_fields=len(missing), invented_fields=len(extra),
+            flagged_fields=sum(f.flagged for f in st.session_state["assessment_flags"].values()),
+        )
         st.session_state["assessment_result"] = fields
         st.session_state["assessment_profiles"] = {p["field_name"]: p for p in profiles}
         st.rerun()
@@ -76,6 +83,7 @@ if st.session_state.get("_assess_pending"):
 if st.button("Run Assessment", type="primary"):
     profiles = profile_dataframe(df)
     st.session_state["_assess_pending"] = True
+    st.session_state["_assess_run"] = new_run("data_assessment")
     st.session_state["_assess_idx"] = 0
     st.session_state["_assess_results"] = []
     st.session_state["_assess_profiles"] = profiles

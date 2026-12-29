@@ -47,6 +47,7 @@ class HuggingFaceProvider:
             "description": tool["description"],
             "parameters": tool["input_schema"],
         }
+        self.last_usage = self.last_finish_reason = None
         try:
             response = self.client.chat_completion(
                 messages=[{"role": "system", "content": system},
@@ -67,7 +68,10 @@ class HuggingFaceProvider:
             raise LLMError("Could not reach Hugging Face.", retryable=True) from e
 
         choice = response.choices[0]
+        self.last_finish_reason = choice.finish_reason
         if response.usage:
+            self.last_usage = {"input": response.usage.prompt_tokens,
+                               "output": response.usage.completion_tokens}
             logger.info("tokens in=%s out=%s", response.usage.prompt_tokens,
                         response.usage.completion_tokens)
         hint = f" {MAX_TOKENS_HINT}" if choice.finish_reason == "length" else ""

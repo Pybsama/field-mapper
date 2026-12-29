@@ -26,6 +26,7 @@ class AnthropicProvider:
         self.client = anthropic.Anthropic(api_key=api_key, timeout=90.0, max_retries=0)
 
     def generate_structured(self, system: str, user: str, tool: dict) -> dict:
+        self.last_usage = self.last_finish_reason = None
         try:
             with self.client.messages.stream(
                 model=self.model,
@@ -47,6 +48,9 @@ class AnthropicProvider:
         except anthropic.APIError as e:
             raise LLMError(f"API error: {e}") from e
 
+        self.last_finish_reason = response.stop_reason
+        self.last_usage = {"input": response.usage.input_tokens,
+                           "output": response.usage.output_tokens}
         logger.info("tokens in=%s out=%s", response.usage.input_tokens, response.usage.output_tokens)
         for block in response.content:
             if block.type == "tool_use" and block.name == tool["name"]:

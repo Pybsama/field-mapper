@@ -88,6 +88,10 @@ The application is not internet-facing by default (runs on localhost). The relev
 
 ---
 
+## Tracing
+
+With the LangFuse keys set, each model call is recorded in LangFuse: user name (token name or `USER_NAME`), model, token counts, timing, errors and quality counts. Prompts and outputs, including sample values, are sent only with `LANGFUSE_CAPTURE_CONTENT=true`. LangFuse keys can read the whole project they belong to, so share them only with people who may see everything in it.
+
 ## Tokens
 
 - `HF_TOKEN` and `ANTHROPIC_API_KEY` come from the environment or `.env` (gitignored). The app never displays them.

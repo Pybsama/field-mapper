@@ -3,7 +3,8 @@ import pandas as pd
 import streamlit as st
 
 from utils.profiler import profile_dataframe
-from utils.llm_ui import provider_status, run_batch
+from utils.llm_ui import new_run, provider_status, run_batch
+from utils.tracing import score_run
 from utils.output_classifier import classify_output
 
 DICT_BATCH_SIZE = 8
@@ -46,6 +47,7 @@ if st.session_state.get("_dict_pending"):
             fields = run_batch(
                 DICTIONARY_SYSTEM, prompt, DICTIONARY_TOOL,
                 ["_dict_pending", "_dict_idx", "_dict_results", "_dict_profiles"],
+                run=st.session_state["_dict_run"],
             )
             st.session_state["_dict_results"].extend(fields)
             st.session_state["_dict_idx"] += 1
@@ -67,6 +69,11 @@ if st.session_state.get("_dict_pending"):
             row["inferred_type"] = type_by_field.get(row.get("field_name"), "")
 
         st.session_state["dictionary_flags"] = classify_output(fields, profiles)
+        score_run(
+            st.session_state.pop("_dict_run"),
+            dropped_fields=len(missing), invented_fields=len(extra),
+            flagged_fields=sum(f.flagged for f in st.session_state["dictionary_flags"].values()),
+        )
         st.session_state["dictionary_result"] = fields
         st.rerun()
 
@@ -74,6 +81,7 @@ if st.button("Generate Dictionary", type="primary"):
     profiles = profile_dataframe(df)
     print(f"[dict] profiler done — {len(profiles)} fields")
     st.session_state["_dict_pending"] = True
+    st.session_state["_dict_run"] = new_run("data_dictionary")
     st.session_state["_dict_idx"] = 0
     st.session_state["_dict_results"] = []
     st.session_state["_dict_profiles"] = profiles

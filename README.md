@@ -29,6 +29,12 @@ The default model is `deepseek-ai/DeepSeek-V4.1-Flash`. In December 2026, runnin
 
 Field names, sample values and any dataset context you type are sent to the model provider. Don't load data you aren't allowed to share with it.
 
+## Tracing (optional)
+
+Set `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_HOST` in `.env` to record model calls in [LangFuse](https://langfuse.com). Each Dictionary or Assessment run is one trace tagged `project:field-mapper`, with tokens, time, errors, and counts of dropped, invented and flagged fields.
+
+Your calls are recorded under your Hugging Face token's name, or `USER_NAME` if you set it. Only counts and metadata are sent unless you set `LANGFUSE_CAPTURE_CONTENT=true`. Without the keys, nothing is recorded.
+
 ## Sample data
 
 [`lowlow25/eams_parquet`](https://huggingface.co/datasets/lowlow25/eams_parquet): 6,781 San Francisco sign inventory records from [SFMTA's public map service](https://services.sfmta.com/arcgis/rest/services/EAMS/signshop_mapviewer/MapServer). The service states no license, so check SFMTA's terms before reusing the data beyond testing. You can also upload your own CSV, JSON or Parquet file.

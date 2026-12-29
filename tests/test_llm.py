@@ -16,7 +16,8 @@ GOOD = {"fields": [{"field_name": "a"}]}
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch):
     for key in ("LLM_PROVIDER", "LLM_MODEL", "LLM_REASONING_EFFORT", "HF_TOKEN", "HF_BILL_TO",
-                "ANTHROPIC_API_KEY"):
+                "ANTHROPIC_API_KEY", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY",
+                "LANGFUSE_HOST", "LANGFUSE_BASE_URL", "LANGFUSE_CAPTURE_CONTENT", "USER_NAME"):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setattr(llm.time, "sleep", lambda _: None)
 
