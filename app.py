@@ -3,11 +3,24 @@ import pandas as pd
 import streamlit as st
 from dotenv import load_dotenv
 
+from utils.datasets import load_sample
 from utils.ingest import parse_json
 
 load_dotenv()
 
 st.set_page_config(page_title="FieldMapper", layout="wide")
+
+
+# Saved results that belong to one dataset. Report findings are kept on purpose.
+DATASET_KEYS = ["df", "filename", "dictionary_result", "dictionary_flags",
+                "assessment_result", "assessment_flags", "assessment_profiles"]
+DATASET_KEY_PREFIXES = ("_dict_", "_assess_", "_rel_", "_comp_", "_coverage_", "_cov_")
+
+
+def clear_dataset():
+    for key in list(st.session_state):
+        if key in DATASET_KEYS or key.startswith(DATASET_KEY_PREFIXES):
+            st.session_state.pop(key, None)
 
 
 # ---------------------------------------------------------------------------
@@ -17,15 +30,25 @@ st.set_page_config(page_title="FieldMapper", layout="wide")
 st.title("FieldMapper")
 st.caption("Upload a dataset to generate a data dictionary or run a data assessment.")
 
-uploaded_file = st.file_uploader("Upload Dataset", type=["csv", "json"])
+uploaded_file = st.file_uploader("Upload Dataset", type=["csv", "json", "parquet"])
+
+if uploaded_file is None and st.button(
+    "Load sample dataset",
+    help="6,781 rows of San Francisco sign inventory data, downloaded from Hugging Face.",
+):
+    try:
+        with st.spinner("Downloading sample…"):
+            sample_df, sample_name = load_sample()
+    except Exception as e:
+        st.error(f"Could not load the sample dataset: {e}")
+    else:
+        clear_dataset()
+        st.session_state["df"] = sample_df
+        st.session_state["filename"] = sample_name
 
 if uploaded_file is not None:
     if st.session_state.get("filename") != uploaded_file.name:
-        for key in [
-            "df", "filename",
-            "dictionary_result", "assessment_result", "assessment_profiles",
-        ]:
-            st.session_state.pop(key, None)
+        clear_dataset()
 
     if "df" not in st.session_state:
         size_mb = uploaded_file.size / (1024 * 1024)
@@ -40,6 +63,8 @@ if uploaded_file is not None:
         try:
             if uploaded_file.name.endswith(".csv"):
                 df = pd.read_csv(uploaded_file)
+            elif uploaded_file.name.endswith(".parquet"):
+                df = pd.read_parquet(uploaded_file)
             else:
                 raw = json.load(uploaded_file)
                 df, nested_cols = parse_json(raw)
@@ -71,7 +96,7 @@ if "df" in st.session_state:
             "Mention the source system, domain, and what each row represents."
         ),
         help=(
-            "Provided to Claude to ground field descriptions. Leave blank to let it infer "
+            "Provided to the model to ground field descriptions. Leave blank to let it infer "
             "(descriptions will be flagged lower-confidence)."
         ),
     )
@@ -94,4 +119,4 @@ if "df" in st.session_state:
     st.info("Use the sidebar to navigate to **Data Dictionary** or **Data Assessment**.")
 
 else:
-    st.info("Upload a CSV or JSON file to get started.")
+    st.info("Upload a CSV, JSON or Parquet file, or load the sample dataset.")

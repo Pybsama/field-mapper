@@ -1,5 +1,5 @@
 """Output-risk classification — a pipeline stage inserted between a
-call_claude_tool result and rendering, independent of the model's own
+model result and rendering, independent of the model's own
 schema guarantees (forced tool use). Flags results for analyst review;
 never blocks or mutates output.
 
@@ -48,7 +48,7 @@ class FlaggedField:
 
 
 def classify_output(fields: list[dict], source_profiles: list[dict]) -> dict[str, FlaggedField]:
-    """Run after call_claude_tool, before rendering.
+    """Run after the model call, before rendering.
 
     Checks per-field content (the model's output and the source data that
     fed it) plus two batch-level signals: fields the model dropped or

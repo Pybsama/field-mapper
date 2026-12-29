@@ -58,6 +58,6 @@ def show_sampling_notice(was_sampled: bool, was_truncated: bool):
         )
     elif was_sampled:
         st.info(
-            f"Dataset sampled: first {SAMPLE_HEAD} rows + {SAMPLE_RANDOM} random rows sent to Claude. "
+            f"Dataset sampled: first {SAMPLE_HEAD} rows + {SAMPLE_RANDOM} random rows sent to the model. "
             "All column headers included."
         )

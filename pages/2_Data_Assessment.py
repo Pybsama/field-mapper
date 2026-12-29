@@ -1,9 +1,10 @@
 import json
 import pandas as pd
 import streamlit as st
+from dotenv import load_dotenv
 
 from utils.profiler import profile_dataframe
-from utils.claude_client import call_claude_tool
+from utils.llm_ui import provider_status, run_batch
 from utils.output_classifier import classify_output
 from utils.prompt_builder import (
     ASSESSMENT_SYSTEM,
@@ -15,8 +16,11 @@ from utils.findings import init_report_findings, new_finding_id, now_iso, single
 
 ASSESS_BATCH_SIZE = 8
 
+load_dotenv()
+
 st.set_page_config(page_title="Data Assessment — FieldMapper", layout="wide")
 st.title("Data Assessment")
+provider_status()
 
 if "df" not in st.session_state:
     st.warning("No dataset loaded. Go to the **Upload** page first.")
@@ -45,8 +49,11 @@ if st.session_state.get("_assess_pending"):
         field_names = ", ".join(p["field_name"] for p in batch)
         with st.spinner(f"Assessing batch {idx+1}/{len(batches)}: {field_names}…"):
             prompt = build_assessment_prompt(batch, table_name=stem, dataset_context=dataset_context)
-            result = call_claude_tool(ASSESSMENT_SYSTEM, prompt, ASSESSMENT_TOOL, "emit_assessment")
-            st.session_state["_assess_results"].extend(result.get("fields", []))
+            fields = run_batch(
+                ASSESSMENT_SYSTEM, prompt, ASSESSMENT_TOOL,
+                ["_assess_pending", "_assess_idx", "_assess_results", "_assess_profiles"],
+            )
+            st.session_state["_assess_results"].extend(fields)
             st.session_state["_assess_idx"] += 1
         st.rerun()
     else:
@@ -57,9 +64,9 @@ if st.session_state.get("_assess_pending"):
 
         missing, extra = reconcile_fields(profiles, fields)
         if missing:
-            st.error(f"Claude did not return {len(missing)} field(s): {', '.join(missing)}.")
+            st.error(f"The model did not return {len(missing)} field(s): {', '.join(missing)}.")
         if extra:
-            st.warning(f"Claude returned field(s) not in the dataset: {', '.join(extra)}.")
+            st.warning(f"The model returned field(s) not in the dataset: {', '.join(extra)}.")
 
         st.session_state["assessment_flags"] = classify_output(fields, profiles)
         st.session_state["assessment_result"] = fields

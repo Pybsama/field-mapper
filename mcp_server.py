@@ -86,7 +86,7 @@ def health_check() -> dict:
 
 @mcp.tool()
 def load_dataset(path: str) -> dict:
-    """Load a CSV or JSON dataset from disk and return a dataset_id for use
+    """Load a CSV, JSON or Parquet dataset from disk and return a dataset_id for use
     in later tool calls (list_fields, analyze_completeness_tool, etc.).
 
     `path` is resolved against the FIELDMAPPER_DATA_ROOT allowlisted
@@ -109,12 +109,14 @@ def load_dataset(path: str) -> dict:
     suffix = resolved.suffix.lower()
     if suffix == ".csv":
         df = pd.read_csv(resolved)
+    elif suffix == ".parquet":
+        df = pd.read_parquet(resolved)
     elif suffix == ".json":
         with open(resolved) as f:
             raw = json.load(f)
         df, nested_columns = parse_json(raw)
     else:
-        raise ValueError(f"Unsupported file type: {suffix!r} (expected .csv or .json)")
+        raise ValueError(f"Unsupported file type: {suffix!r} (expected .csv, .json or .parquet)")
 
     if df.empty:
         raise ValueError("File contains no rows.")

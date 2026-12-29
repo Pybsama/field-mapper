@@ -9,6 +9,8 @@ dependencies = [
     "pandas",
     "python-dotenv",
     "mcp>=2.0.0",
+    "huggingface-hub>=2.8.0",
+    "pyarrow>=24.0.0",
 ]
 
 [project.optional-dependencies]
@@ -23,3 +25,6 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["utils"]
+
+[dependency-groups]
+dev = []
