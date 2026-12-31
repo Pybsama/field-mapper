@@ -2,6 +2,8 @@ import json
 
 import numpy as np
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
 
 _CONTAINERS = (dict, list, np.ndarray)
 
@@ -41,7 +43,16 @@ def parse_json(raw) -> tuple[pd.DataFrame, list[str]]:
 
 
 def parse_parquet(source) -> tuple[pd.DataFrame, list[str]]:
-    return _normalize_nested(pd.read_parquet(source))
+    # A nullable list of integers becomes a float array by default. Keep
+    # nested cells in Arrow until encoding so adjacent 64-bit IDs stay distinct.
+    table = pq.read_table(source, use_pandas_metadata=True)
+    df = table.to_pandas(
+        types_mapper=lambda t: pd.ArrowDtype(t) if pa.types.is_nested(t) else None,
+    )
+    metadata = table.schema.metadata or {}
+    if b"PANDAS_ATTRS" in metadata:
+        df.attrs = json.loads(metadata[b"PANDAS_ATTRS"])
+    return _normalize_nested(df)
 
 
 def _json_value(value):
@@ -64,11 +75,17 @@ def _encode_cell(value):
 
 
 def find_nested_columns(df: pd.DataFrame) -> list[str]:
-    return [
-        name for name, column in df.items()
-        if pd.api.types.is_object_dtype(column.dtype)
-        and any(isinstance(v, _CONTAINERS) for v in column)
-    ]
+    nested = []
+    for name, column in df.items():
+        if isinstance(column.dtype, pd.ArrowDtype):
+            # The schema identifies nested columns even when all cells are null.
+            if pa.types.is_nested(column.dtype.pyarrow_dtype):
+                nested.append(name)
+        elif pd.api.types.is_object_dtype(column.dtype) and any(
+            isinstance(v, _CONTAINERS) for v in column
+        ):
+            nested.append(name)
+    return nested
 
 
 def _normalize_nested(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:

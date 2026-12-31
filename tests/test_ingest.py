@@ -1,6 +1,8 @@
 import json
 
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 import mcp_server
@@ -107,3 +109,30 @@ def test_flat_frames_keep_values_and_types(tmp_path):
         assert nested == []
         pd.testing.assert_frame_equal(df, expected)
         assert profile_dataframe(df) == profile_dataframe(expected)
+
+
+def test_parquet_nullable_lists_keep_distinct_large_ids(tmp_path):
+    path = tmp_path / "routes.parquet"
+    ids = [2**53, 2**53 + 1]
+    routes = pd.DataFrame({"id": [1, 2], "routes": [[n, None] for n in ids]})
+    routes.attrs["source"] = "schedule"
+    routes.to_parquet(path)
+
+    df, nested = ingest.parse_parquet(path)
+
+    assert df.attrs == routes.attrs
+    assert nested == ["routes"]
+    assert [json.loads(cell) for cell in df["routes"]] == [[n, None] for n in ids]
+    assert df["routes"].nunique() == 2
+
+
+def test_parquet_all_missing_lists_still_support_counts(tmp_path):
+    path = tmp_path / "unknown.parquet"
+    tags = pa.array([None, None], type=pa.list_(pa.string()))
+    pq.write_table(pa.table({"id": [1, 2], "tags": tags}), path)
+
+    df, nested = ingest.parse_parquet(path)
+
+    assert df["tags"].value_counts().empty
+    assert nested == ["tags"]
+    assert df["tags"].isna().all()
