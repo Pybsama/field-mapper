@@ -1,4 +1,5 @@
 import json
+import math
 
 import numpy as np
 import pandas as pd
@@ -39,7 +40,37 @@ def parse_json(raw) -> tuple[pd.DataFrame, list[str]]:
     for name in sorted(empty_fields):
         if name not in df and not any(c.startswith(f"{name}.") for c in df):
             df[name] = None
+    _preserve_json_ids(df, records)
     return _normalize_nested(df)
+
+
+def _preserve_json_ids(df, records):
+    # Flattening an object leaves gaps. Pandas can fill them with NaN and
+    # round adjacent integer IDs to the same float. Skip ordinary numbers.
+    candidates = {
+        name: column.tolist() for name, column in df.items()
+        if pd.api.types.is_float_dtype(column) and (column.abs() >= 2**53).any()
+    }
+    if not candidates:
+        return
+
+    affected = set()
+    for i, row in enumerate(records):
+        if not isinstance(row, dict):
+            continue
+        # As in json_normalize, flattened children win over literal dotted keys.
+        objects = {k: v for k, v in row.items() if isinstance(v, dict)}
+        children = {f"{k}.{key}": v for k, obj in objects.items() for key, v in obj.items()}
+        affected.update(objects)
+        affected.update(children)
+        for name, values in candidates.items():
+            value = children.get(name, row.get(name))
+            if type(value) is int:
+                values[i] = value
+
+    for name, values in candidates.items():
+        if name in affected and any(type(v) is int and abs(v) > 2**53 for v in values):
+            df[name] = pd.Series(values, index=df.index, dtype=object)
 
 
 def parse_parquet(source) -> tuple[pd.DataFrame, list[str]]:
@@ -59,11 +90,16 @@ def _json_value(value):
     # Arrow list cells can be arrays of arrays, with NaN for missing items.
     if isinstance(value, np.ndarray):
         value = value.tolist()
-    if isinstance(value, list):
+    # Arrow maps contain (key, value) tuples, possibly with nested nulls.
+    if isinstance(value, (list, tuple)):
         return [_json_value(item) for item in value]
     if isinstance(value, dict):
         return {key: _json_value(item) for key, item in value.items()}
-    return None if pd.isna(value) else value
+    if pd.isna(value):
+        return None
+    if isinstance(value, float) and math.isinf(value):
+        return str(value)
+    return value
 
 
 def _encode_cell(value):
@@ -71,7 +107,9 @@ def _encode_cell(value):
         return value
     if len(value) == 0:
         return None
-    return json.dumps(_json_value(value), ensure_ascii=False, sort_keys=True, default=str)
+    return json.dumps(
+        _json_value(value), ensure_ascii=False, sort_keys=True, default=str, allow_nan=False,
+    )
 
 
 def find_nested_columns(df: pd.DataFrame) -> list[str]:

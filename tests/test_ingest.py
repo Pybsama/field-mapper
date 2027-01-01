@@ -136,3 +136,59 @@ def test_parquet_all_missing_lists_still_support_counts(tmp_path):
     assert df["tags"].value_counts().empty
     assert nested == ["tags"]
     assert df["tags"].isna().all()
+
+
+@pytest.mark.parametrize("obj", [{}, {"stop": "Main"}])
+def test_object_in_integer_column_preserves_distinct_ids(obj):
+    ids = [2**53, 2**53 + 1]
+    rows = [{"id": i, "route": route, "fare": i or None}
+            for i, route in enumerate([*ids, obj])]
+
+    df, _ = ingest.parse_json(rows)
+
+    assert df["route"].nunique() == 2
+    assert df["route"].dropna().map(str).tolist() == list(map(str, ids))
+    assert pd.isna(df.loc[2, "route"])
+    if obj:
+        assert df.loc[2, "route.stop"] == "Main"
+    pd.testing.assert_series_equal(df["fare"], pd.DataFrame(rows)["fare"])
+    check_analysis(df, "route", 2)
+
+
+@pytest.mark.parametrize("dtype, value, expected", [
+    (pa.map_(pa.string(), pa.float64()), [("a", float("nan")), ("a", 3)], [["a", None], ["a", 3]]),
+    (pa.list_(pa.float64()), [float("inf"), float("-inf"), float("nan")], ["inf", "-inf", None]),
+])
+def test_parquet_nested_nonfinite_numbers_are_valid_json(tmp_path, dtype, value, expected):
+    path = tmp_path / "stops.parquet"
+    stops = pa.array([value, None], type=dtype)
+    pq.write_table(pa.table({"id": [1, 2], "stops": stops}), path)
+
+    df, nested = ingest.parse_parquet(path)
+
+    assert nested == ["stops"]
+    assert json.loads(df.loc[0, "stops"], parse_constant=pytest.fail) == expected
+    check_analysis(df, "stops", 1)
+
+
+def test_flattened_ids_take_precedence_over_literal_dotted_keys():
+    ids = [2**53, 2**53 + 1]
+    records = [
+        {"route.id": 2**60 + 1, "route": {"id": ids[0]}},
+        {"route": {"id": ids[1]}},
+        {"route.id": {}, "route": {}},
+    ]
+
+    df, _ = ingest.parse_json(records)
+
+    assert df["route.id"].dropna().tolist() == ids
+    assert pd.isna(df.loc[2, "route.id"])
+
+
+def test_literal_and_flattened_ids_share_one_column():
+    ids = [2**53, 2**53 + 1]
+    records = [{"r": {"id": ids[0]}}, {"r.id": ids[1]}, {"r": {}}]
+
+    df, _ = ingest.parse_json(records)
+
+    assert df["r.id"].dropna().map(str).tolist() == list(map(str, ids))
